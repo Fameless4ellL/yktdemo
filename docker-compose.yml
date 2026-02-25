@@ -1,0 +1,43 @@
+services:
+  db:
+    image: postgres:latest
+    command: postgres -c 'max_connections=200'
+    environment:
+      - POSTGRES_USER=${POSTGRES_USER:-postgres}
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:-postgres}
+      - POSTGRES_DB=postgres
+    volumes:
+      - pg_data:/var/lib/postgresql
+    restart: on-failure
+
+  redis:
+    image: redis
+    restart: on-failure
+    volumes:
+      - ./redis/data:/data
+      - ./redis/redis.conf:/usr/local/etc/redis/redis.conf
+    expose:
+      - 6379
+    command: redis-server /usr/local/etc/redis/redis.conf
+
+  api:
+    build: .
+    command: uvicorn task_service.main:app --host 0.0.0.0 --port 8000 --reload
+    ports:
+      - "8000:8000"
+    env_file: .env
+    depends_on:
+      - db
+      - redis
+    volumes:
+      - ./src:/app/src
+
+  worker:
+    build: .
+    command: rq worker --url redis://redis:6379
+    env_file: .env
+    volumes:
+      - ./src:/app/src
+
+volumes:
+  pg_data:
